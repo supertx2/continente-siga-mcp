@@ -13,7 +13,7 @@ RUN dotnet publish src/ContinenteSiga.McpServer/ContinenteSiga.McpServer.csproj 
     -o /app/publish \
     --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 LABEL org.opencontainers.image.source="https://github.com/supertx2/continente-siga-mcp" \
       org.opencontainers.image.description="Unofficial MCP server for Continente Siga shopping lists, in-store prices, frequent products, promotions, and coupons." \
       org.opencontainers.image.licenses="MIT" \

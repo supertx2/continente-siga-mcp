@@ -1,0 +1,47 @@
+{
+  "manifest_version": "0.3",
+  "name": "continente-siga-mcp",
+  "display_name": "Continente Siga MCP",
+  "version": "1.0.0",
+  "description": "Connect Claude Desktop to Continente Siga shopping lists, in-store store-specific prices, Produtos frequentes, Minhas oportunidades, and Cartão Continente coupons. Zero stored passwords.",
+  "author": {
+    "name": "supertx2",
+    "url": "https://github.com/supertx2/continente-siga-mcp"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/supertx2/continente-siga-mcp"
+  },
+  "homepage": "https://github.com/supertx2/continente-siga-mcp",
+  "license": "MIT",
+  "icon": "assets/icon.svg",
+  "server": {
+    "type": "node",
+    "entry_point": "bin/continente-siga-mcp.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/bin/continente-siga-mcp.mjs", "stdio"],
+      "env": {
+        "SIGA_DEFAULT_STORE_ID": "${user_config.default_store_id}",
+        "SIGA_READ_ONLY": "${user_config.read_only}"
+      }
+    }
+  },
+  "user_config": {
+    "default_store_id": {
+      "type": "number",
+      "title": "Default Store ID",
+      "description": "Continente store ID used for pricing lookups (default: 15).",
+      "default": 15,
+      "required": false
+    },
+    "read_only": {
+      "type": "boolean",
+      "title": "Read-only mode",
+      "description": "Disable tools that create, rename, add, or remove shopping list items.",
+      "default": false,
+      "required": false
+    }
+  },
+  "keywords": ["continente", "continente-siga", "portugal", "groceries", "shopping-list", "mcp"]
+}

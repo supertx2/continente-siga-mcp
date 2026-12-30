@@ -1,0 +1,63 @@
+name: Weekly Continente Siga API Health Check
+
+on:
+  schedule:
+    - cron: '0 8 * * 1' # Every Monday at 08:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  api-check:
+    name: Signed-Out Anonymous API Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify /api/install, /api/login/anon, and /api/search/v2
+        id: check
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          HEADERS=(-H "Accept: application/json" -H "Content-Type: application/json" -H "X-APP-OS: android" -H "X-APP-VERSION: 2.58.122" -H "X-APP-ID: pt.continente.ContinenteSiga" -H "X-APP-LOCATION: fora de loja")
+
+          INSTALL_RESP=$(curl -fsS -X POST "https://ssv1lb.continentesiga.com/api/install" \
+            "${HEADERS[@]}" \
+            -d '{"version":"2.58.122","platform":"Android","device_id":"0123456789abcdef"}')
+          INSTALL_ID=$(echo "$INSTALL_RESP" | jq -er '.installation_id')
+          echo "Obtained anonymous installation_id (${#INSTALL_ID} chars)"
+
+          LOGIN_RESP=$(curl -fsS -X POST "https://ssv1lb.continentesiga.com/api/login/anon" \
+            "${HEADERS[@]}" \
+            -d "{\"installation_id\":\"${INSTALL_ID}\",\"metadata\":{}}")
+          TOKEN=$(echo "$LOGIN_RESP" | jq -er '.token.access_token')
+          echo "Obtained anonymous Bearer token"
+
+          SEARCH_RESP=$(curl -fsS -X POST "https://ssv1lb.continentesiga.com/api/search/v2" \
+            "${HEADERS[@]}" \
+            -H "Authorization: Bearer ${TOKEN}" \
+            -d '{"value":"leite","type_search":"full","is_from_selfscan":false,"search_in_meta":true,"origin":"text","ingredient":false,"selected_stores":[15]}')
+          COUNT=$(echo "$SEARCH_RESP" | jq -er '[.[] | select(type == "object" and has("products")) | .products[]] | length')
+          echo "Search returned ${COUNT} products"
+          test "$COUNT" -gt 0
+
+      - name: Open or close api-check issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OUTCOME: ${{ steps.check.outcome }}
+        run: |
+          EXISTING=$(gh issue list --label api-check --state open --json number --jq '.[0].number // empty')
+          if [ "$OUTCOME" != "success" ]; then
+            if [ -z "$EXISTING" ]; then
+              gh label create api-check --color d93f0b --description "Weekly upstream Continente Siga API check" --force
+              gh issue create \
+                --title "Upstream Continente Siga API check failed" \
+                --label api-check \
+                --body "The weekly signed-out API check failed in run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}. Continente Siga may have updated its API contract or minimum X-APP-VERSION."
+            fi
+            exit 1
+          elif [ -n "$EXISTING" ]; then
+            gh issue close "$EXISTING" --comment "Weekly API check is passing again in run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}."
+          fi

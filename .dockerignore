@@ -1,0 +1,17 @@
+.git/
+.github/
+.gitignore
+.env
+.env.*
+docs/
+packaging/
+skills/
+tests/
+build/
+dist/
+publish/
+nupkg/
+src/**/bin/
+src/**/obj/
+tests/**/bin/
+tests/**/obj/

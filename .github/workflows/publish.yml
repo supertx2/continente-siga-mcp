@@ -1,0 +1,179 @@
+name: Release & Publish
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+
+jobs:
+  build-binaries:
+    name: Build Self-Contained (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+            ext: tar.gz
+            bin: continente-siga-mcp
+          - os: ubuntu-latest
+            rid: linux-arm64
+            ext: tar.gz
+            bin: continente-siga-mcp
+          - os: macos-latest
+            rid: osx-arm64
+            ext: tar.gz
+            bin: continente-siga-mcp
+          - os: macos-latest
+            rid: osx-x64
+            ext: tar.gz
+            bin: continente-siga-mcp
+          - os: windows-latest
+            rid: win-x64
+            ext: zip
+            bin: continente-siga-mcp.exe
+          - os: windows-latest
+            rid: win-arm64
+            ext: zip
+            bin: continente-siga-mcp.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Determine release version
+        id: ver
+        shell: bash
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish single-file binary
+        run: |
+          dotnet publish src/ContinenteSiga.McpServer/ContinenteSiga.McpServer.csproj \
+            -c Release \
+            -r ${{ matrix.rid }} \
+            --self-contained true \
+            -p:Version=${{ steps.ver.outputs.version }} \
+            -p:PublishSingleFile=true \
+            -p:EnableCompressionInSingleFile=true \
+            -p:DebugType=none \
+            -p:DebugSymbols=false \
+            -o publish/${{ matrix.rid }}
+
+      - name: Package archive (Unix)
+        if: matrix.ext == 'tar.gz'
+        shell: bash
+        run: |
+          mkdir -p dist
+          tar -czf "dist/continente-siga-mcp-v${{ steps.ver.outputs.version }}-${{ matrix.rid }}.tar.gz" -C "publish/${{ matrix.rid }}" "${{ matrix.bin }}"
+
+      - name: Package archive (Windows)
+        if: matrix.ext == 'zip'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path "publish/${{ matrix.rid }}/${{ matrix.bin }}" -DestinationPath "dist/continente-siga-mcp-v${{ steps.ver.outputs.version }}-${{ matrix.rid }}.zip" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.rid }}
+          path: dist/*
+
+  publish-packages:
+    name: Upload Release Assets, Publish npm, .mcpb, Docker & MCP Registry
+    needs: build-binaries
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: Generate SHA-256 checksums & update npm checksums.json
+        id: ver
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          (cd dist && sha256sum continente-siga-mcp-v* > checksums.txt)
+          node -e '
+            const fs = require("fs");
+            const lines = fs.readFileSync("dist/checksums.txt", "utf8").trim().split(/\r?\n/);
+            const map = {};
+            for (const line of lines) {
+              const [hash, file] = line.trim().split(/\s+/);
+              map[file] = hash;
+            }
+            fs.writeFileSync("packaging/npm/checksums.json", JSON.stringify(map, null, 2) + "\n");
+            const pkgPath = "packaging/npm/package.json";
+            const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+            pkg.version = process.env.VERSION;
+            fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n");
+          ' VERSION="$VERSION"
+
+      - name: Build Claude Desktop .mcpb extension
+        run: |
+          node packaging/mcpb/build-mcpb.mjs
+          cp build/continente-siga-mcp.mcpb dist/continente-siga-mcp.mcpb
+          (cd dist && sha256sum continente-siga-mcp.mcpb >> checksums.txt)
+
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+
+      - name: Publish npm wrapper package (when NPM_TOKEN is configured)
+        if: ${{ secrets.NPM_TOKEN != '' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          cp README.md LICENSE packaging/npm/
+          cp -r skills packaging/npm/
+          cd packaging/npm
+          npm publish --provenance --access public
+
+      - name: Publish NuGet .NET tool (when NUGET_API_KEY is configured)
+        if: ${{ secrets.NUGET_API_KEY != '' }}
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          dotnet pack src/ContinenteSiga.McpServer/ContinenteSiga.McpServer.csproj -c Release -p:Version=${{ steps.ver.outputs.version }} -o nupkg
+          dotnet nuget push nupkg/*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up QEMU & Buildx
+        uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and push multi-arch Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ steps.ver.outputs.version }}
+            ghcr.io/${{ github.repository }}:latest

@@ -1,0 +1,65 @@
+name: Publish to MCP Registry
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version to publish (e.g. 1.0.0; defaults to version in server.json)"
+        required: false
+        default: ""
+      include_nuget:
+        description: "Include NuGet package entry in server.json"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish-mcp-registry:
+    name: Validate & Publish server.json
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Prepare server.release.json & publish via mcp-publisher
+        env:
+          MCP_PUBLISHER_VERSION: v1.8.61
+          MCP_PUBLISHER_SHA256: 039c203f359a4546175ff29586e998707c988c74d8dc50e632259abf8dd82be5
+          INPUT_VERSION: ${{ inputs.version }}
+          INCLUDE_NUGET: ${{ inputs.include_nuget }}
+        run: |
+          set -euo pipefail
+          REPO_LOWER="${GITHUB_REPOSITORY,,}"
+          REPO_LOWER="$REPO_LOWER" node -e '
+            const fs = require("fs");
+            const manifest = JSON.parse(fs.readFileSync("server.json", "utf8"));
+            const ver = (process.env.INPUT_VERSION || "").replace(/^v/, "") || manifest.version;
+            const repo = process.env.REPO_LOWER;
+            manifest.version = ver;
+            manifest.packages = (manifest.packages || []).filter((pkg) => {
+              if (pkg.registryType === "nuget") return process.env.INCLUDE_NUGET === "true";
+              return true;
+            }).map((pkg) => {
+              if (pkg.registryType === "oci") {
+                return { ...pkg, identifier: `ghcr.io/${repo}:${ver}` };
+              }
+              return { ...pkg, version: ver };
+            });
+            fs.writeFileSync("server.release.json", JSON.stringify(manifest, null, 2) + "\n");
+          '
+
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/${archive}"
+          echo "${MCP_PUBLISHER_SHA256}  ${archive}" | sha256sum -c -
+          tar -xzf "$archive" mcp-publisher
+          chmod +x mcp-publisher
+
+          ./mcp-publisher validate server.release.json
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish --skip-existing server.release.json

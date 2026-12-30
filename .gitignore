@@ -1,0 +1,31 @@
+# Secrets & local env files (never commit)
+.env
+.env.*
+!.env.example
+.secrets/
+session.json
+oauth-state.json
+
+# Python / local tooling
+.venv/
+**/__pycache__/
+*.pyc
+
+# .NET
+src/**/bin/
+src/**/obj/
+tests/**/bin/
+tests/**/obj/
+*.user
+nupkg/
+
+# Packaging / Build outputs
+build/
+dist/
+publish/
+node_modules/
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/

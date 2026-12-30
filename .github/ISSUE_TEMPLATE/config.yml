@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability
+    url: https://github.com/supertx2/continente-siga-mcp/security/advisories/new
+    about: Report credential, token, or OAuth issues privately
+  - name: Troubleshooting Guide
+    url: https://github.com/supertx2/continente-siga-mcp/blob/main/docs/troubleshooting.md
+    about: Check common setup, OAuth, and session expiry solutions first

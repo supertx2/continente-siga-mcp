@@ -1,0 +1,144 @@
+{
+  "tools": [
+    {
+      "name": "add_shopping_list_item",
+      "title": "Add item to shopping list",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": true,
+      "writeTool": true,
+      "parameters": ["listId", "productId", "transcript", "quantity", "quantityUnit"]
+    },
+    {
+      "name": "autocomplete_products",
+      "title": "Autocomplete products",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": true,
+      "writeTool": false,
+      "parameters": ["searchTerm"]
+    },
+    {
+      "name": "create_shopping_list",
+      "title": "Create shopping list",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": true,
+      "writeTool": true,
+      "parameters": ["name"]
+    },
+    {
+      "name": "get_coupons",
+      "title": "Get Cartão Continente coupons",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": true,
+      "writeTool": false,
+      "parameters": ["query"]
+    },
+    {
+      "name": "get_frequent_products",
+      "title": "Get frequent products",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": true,
+      "writeTool": false,
+      "parameters": ["query", "category", "onlyInDiscount", "maxResults"]
+    },
+    {
+      "name": "get_my_opportunities",
+      "title": "Get my opportunities",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": true,
+      "writeTool": false,
+      "parameters": ["query", "category", "includeOtherPromotions", "maxResults"]
+    },
+    {
+      "name": "get_reference_stores",
+      "title": "Get reference stores",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": true,
+      "writeTool": false,
+      "parameters": []
+    },
+    {
+      "name": "get_session_status",
+      "title": "Get session status",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "writeTool": false,
+      "parameters": []
+    },
+    {
+      "name": "get_shopping_list_items",
+      "title": "Get shopping list items",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": true,
+      "writeTool": false,
+      "parameters": ["listId", "storeId"]
+    },
+    {
+      "name": "list_shopping_lists",
+      "title": "List shopping lists",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": true,
+      "writeTool": false,
+      "parameters": []
+    },
+    {
+      "name": "remove_shopping_list_item",
+      "title": "Remove item from shopping list",
+      "readOnly": false,
+      "destructive": true,
+      "idempotent": true,
+      "openWorld": true,
+      "writeTool": true,
+      "parameters": ["listId", "productId", "requestId", "transcript", "storeId"]
+    },
+    {
+      "name": "search_products",
+      "title": "Search products",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": true,
+      "writeTool": false,
+      "parameters": ["query", "storeId", "maxResults"]
+    },
+    {
+      "name": "update_shopping_list",
+      "title": "Update shopping list",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": true,
+      "writeTool": true,
+      "parameters": ["listId", "name", "activate"]
+    }
+  ],
+  "prompts": [
+    {
+      "name": "promo-hunter",
+      "parameters": ["focus"]
+    },
+    {
+      "name": "shopping-list-planner",
+      "parameters": ["request"]
+    }
+  ]
+}

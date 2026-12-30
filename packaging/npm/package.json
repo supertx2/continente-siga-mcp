@@ -1,0 +1,46 @@
+{
+  "name": "continente-siga-mcp",
+  "version": "1.0.0",
+  "mcpName": "io.github.supertx2/continente-siga-mcp",
+  "description": "Unofficial MCP server for Continente Siga shopping lists, in-store prices, Produtos frequentes, Minhas oportunidades, and Cartão Continente coupons.",
+  "type": "module",
+  "license": "MIT",
+  "author": "supertx2",
+  "homepage": "https://github.com/supertx2/continente-siga-mcp#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/supertx2/continente-siga-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/supertx2/continente-siga-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "mcp-server",
+    "continente",
+    "continente-siga",
+    "portugal",
+    "groceries",
+    "shopping-list",
+    "claude",
+    "ai"
+  ],
+  "bin": {
+    "continente-siga-mcp": "bin/continente-siga-mcp.mjs"
+  },
+  "files": [
+    "bin/",
+    "skills/",
+    "checksums.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

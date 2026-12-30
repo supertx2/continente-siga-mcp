@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (.NET 10 — ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore & Build
+        run: dotnet build ContinenteSigaMcp.slnx -c Release
+
+      - name: Run Tests (Unit, HTTP Security, Contract, Skills Sync)
+        run: dotnet test ContinenteSigaMcp.slnx -c Release --no-build --verbosity normal
+
+      - name: Verify CLI flags
+        run: |
+          dotnet run --project src/ContinenteSiga.McpServer -c Release --no-build -- --version
+          dotnet run --project src/ContinenteSiga.McpServer -c Release --no-build -- --help
+
+  npm-wrapper-check:
+    name: Verify npm Wrapper Syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check wrapper & mcpb builder
+        run: |
+          node --check packaging/npm/bin/continente-siga-mcp.mjs
+          node --check packaging/mcpb/build-mcpb.mjs
+          node -e "JSON.parse(require('fs').readFileSync('packaging/npm/package.json','utf8')); JSON.parse(require('fs').readFileSync('server.json','utf8')); JSON.parse(require('fs').readFileSync('glama.json','utf8'));"
+
+  docker-smoke:
+    name: Docker Build & Smoke Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t continente-siga-mcp:ci .
+
+      - name: Smoke test HTTP /health and /login gating
+        run: |
+          docker run -d --name siga-smoke -p 127.0.0.1:18080:8080 continente-siga-mcp:ci
+          trap "docker rm -f siga-smoke" EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:18080/health; then break; fi
+            sleep 1
+          done
+          echo ""
+          curl -fsS http://127.0.0.1:18080/.well-known/oauth-authorization-server | grep -q '"token_endpoint_auth_methods_supported":\["none"\]'
+          status=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:18080/login/api/status)
+          test "$status" = "403"
+          docker exec siga-smoke dotnet /app/continente-siga-mcp.dll --healthcheck

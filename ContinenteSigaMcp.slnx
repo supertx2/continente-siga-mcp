@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ContinenteSiga.McpServer/ContinenteSiga.McpServer.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ContinenteSiga.McpServer.Tests/ContinenteSiga.McpServer.Tests.csproj" />
+  </Folder>
+</Solution>

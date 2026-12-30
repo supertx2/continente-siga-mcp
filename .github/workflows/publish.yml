@@ -1,0 +1,247 @@
+name: Release & Publish
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+
+jobs:
+  build-binaries:
+    name: Build Self-Contained (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+            ext: tar.gz
+            bin: continente-siga-mcp
+          - os: ubuntu-latest
+            rid: linux-arm64
+            ext: tar.gz
+            bin: continente-siga-mcp
+          - os: macos-latest
+            rid: osx-arm64
+            ext: tar.gz
+            bin: continente-siga-mcp
+          - os: ubuntu-latest
+            rid: osx-x64
+            ext: tar.gz
+            bin: continente-siga-mcp
+          - os: ubuntu-latest
+            rid: win-x64
+            ext: zip
+            bin: continente-siga-mcp.exe
+          - os: ubuntu-latest
+            rid: win-arm64
+            ext: zip
+            bin: continente-siga-mcp.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Determine release version
+        id: ver
+        shell: bash
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish single-file binary
+        shell: bash
+        run: |
+          dotnet publish src/ContinenteSiga.McpServer/ContinenteSiga.McpServer.csproj \
+            -c Release \
+            -r ${{ matrix.rid }} \
+            --self-contained true \
+            -p:Version=${{ steps.ver.outputs.version }} \
+            -p:PublishSingleFile=true \
+            -p:EnableCompressionInSingleFile=true \
+            -p:DebugType=none \
+            -p:DebugSymbols=false \
+            -o publish/${{ matrix.rid }}
+
+      - name: Package archive (Unix)
+        if: matrix.ext == 'tar.gz'
+        shell: bash
+        run: |
+          mkdir -p dist
+          tar -czf "dist/continente-siga-mcp-v${{ steps.ver.outputs.version }}-${{ matrix.rid }}.tar.gz" -C "publish/${{ matrix.rid }}" "${{ matrix.bin }}"
+
+      - name: Package archive (Windows)
+        if: matrix.ext == 'zip'
+        shell: bash
+        run: |
+          mkdir -p dist
+          zip -j "dist/continente-siga-mcp-v${{ steps.ver.outputs.version }}-${{ matrix.rid }}.zip" "publish/${{ matrix.rid }}/${{ matrix.bin }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.rid }}
+          path: dist/*
+
+  publish-packages:
+    name: Upload Release Assets, Publish npm, .mcpb, Docker & MCP Registry
+    needs: build-binaries
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: Generate SHA-256 checksums & update npm checksums.json
+        id: ver
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          (cd dist && sha256sum continente-siga-mcp-v* > checksums.txt)
+          VERSION="$VERSION" node -e '
+            const fs = require("fs");
+            const lines = fs.readFileSync("dist/checksums.txt", "utf8").trim().split(/\r?\n/);
+            const map = {};
+            for (const line of lines) {
+              const [hash, file] = line.trim().split(/\s+/);
+              map[file] = hash;
+            }
+            fs.writeFileSync("packaging/npm/checksums.json", JSON.stringify(map, null, 2) + "\n");
+            const pkgPath = "packaging/npm/package.json";
+            const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+            if (!process.env.VERSION) throw new Error("VERSION env var is missing");
+            pkg.version = process.env.VERSION;
+            fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n");
+          '
+
+      - name: Build Claude Desktop .mcpb extension
+        run: |
+          node packaging/mcpb/build-mcpb.mjs
+          cp build/continente-siga-mcp.mcpb dist/continente-siga-mcp.mcpb
+          (cd dist && sha256sum continente-siga-mcp.mcpb >> checksums.txt)
+
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+
+      - name: Publish npm wrapper package (when NPM_TOKEN is configured)
+        id: npm_pub
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "NPM_TOKEN not configured; skipping npm publish."
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          cp README.md LICENSE packaging/npm/
+          cp -r skills packaging/npm/
+          cd packaging/npm
+          npm publish --provenance --access public
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to NuGet via Trusted Publishing (OIDC)
+        id: nuget_login
+        if: ${{ github.repository == 'supertx2/continente-siga-mcp' }}
+        uses: NuGet/login@v1
+        with:
+          user: supertx2
+
+      - name: Publish NuGet .NET tool (via Trusted Publishing or NUGET_API_KEY)
+        id: nuget_pub
+        env:
+          NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY || secrets.NUGET_API_KEY }}
+        run: |
+          if [ -z "$NUGET_API_KEY" ]; then
+            echo "No NuGet OIDC token or NUGET_API_KEY configured; skipping NuGet publish."
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          dotnet pack src/ContinenteSiga.McpServer/ContinenteSiga.McpServer.csproj -c Release -p:Version=${{ steps.ver.outputs.version }} -o nupkg
+          dotnet nuget push nupkg/*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up QEMU & Buildx
+        uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Compute lowercase repository name for GHCR
+        id: repo
+        run: echo "name=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push multi-arch Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ steps.repo.outputs.name }}:${{ steps.ver.outputs.version }}
+            ghcr.io/${{ steps.repo.outputs.name }}:latest
+
+      - name: Publish to Official MCP Registry (public repos only)
+        if: ${{ !github.event.repository.private }}
+        env:
+          MCP_PUBLISHER_VERSION: v1.8.61
+          MCP_PUBLISHER_SHA256: 039c203f359a4546175ff29586e998707c988c74d8dc50e632259abf8dd82be5
+          RELEASE_VERSION: ${{ steps.ver.outputs.version }}
+          REPO_LOWER: ${{ steps.repo.outputs.name }}
+          NPM_PUBLISHED: ${{ steps.npm_pub.outputs.published }}
+          NUGET_PUBLISHED: ${{ steps.nuget_pub.outputs.published }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs");
+            const ver = process.env.RELEASE_VERSION;
+            const repo = process.env.REPO_LOWER;
+            const manifest = JSON.parse(fs.readFileSync("server.json", "utf8"));
+            manifest.version = ver;
+            manifest.packages = (manifest.packages || []).filter((pkg) => {
+              if (pkg.registryType === "npm") return process.env.NPM_PUBLISHED === "true";
+              if (pkg.registryType === "nuget") return process.env.NUGET_PUBLISHED === "true";
+              return true;
+            }).map((pkg) => {
+              if (pkg.registryType === "oci") {
+                return { ...pkg, identifier: `ghcr.io/${repo}:${ver}` };
+              }
+              return { ...pkg, version: ver };
+            });
+            fs.writeFileSync("server.release.json", JSON.stringify(manifest, null, 2) + "\n");
+          '
+
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/${archive}"
+          echo "${MCP_PUBLISHER_SHA256}  ${archive}" | sha256sum -c -
+          tar -xzf "$archive" mcp-publisher
+          chmod +x mcp-publisher
+
+          ./mcp-publisher validate server.release.json
+          if [ "$NPM_PUBLISHED" = "true" ]; then
+            ./mcp-publisher wait-for-npm server.release.json
+          fi
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish --skip-existing server.release.json

@@ -1,0 +1,104 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.supertx2/continente-siga-mcp",
+  "title": "Continente Siga",
+  "description": "Unofficial Continente Siga MCP: shopping lists, store prices, frequent products, offers & coupons.",
+  "version": "1.0.0",
+  "repository": {
+    "url": "https://github.com/supertx2/continente-siga-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/supertx2/continente-siga-mcp",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "continente-siga-mcp",
+      "version": "1.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "SIGA_DEFAULT_STORE_ID",
+          "description": "Default Continente store ID used for pricing lookups (default: 15).",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SIGA_READ_ONLY",
+          "description": "Set to 1 or true to omit shopping list write tools.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SIGA_DATA_DIR",
+          "description": "Directory for persisted session.json (default: ~/.continente-siga-mcp).",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/supertx2/continente-siga-mcp:1.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--volume",
+          "value": "continente-siga:/app/data"
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "stdio"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "SIGA_DEFAULT_STORE_ID",
+          "description": "Default Continente store ID used for pricing lookups (default: 15).",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SIGA_READ_ONLY",
+          "description": "Set to 1 or true to omit shopping list write tools.",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    },
+    {
+      "registryType": "nuget",
+      "identifier": "ContinenteSiga.McpServer",
+      "version": "1.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "stdio"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "SIGA_DEFAULT_STORE_ID",
+          "description": "Default Continente store ID used for pricing lookups (default: 15).",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SIGA_READ_ONLY",
+          "description": "Set to 1 or true to omit shopping list write tools.",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+services:
+  continente-siga-mcp:
+    # Use the published multi-arch image, or uncomment 'build: .' to build locally
+    image: ghcr.io/supertx2/continente-siga-mcp:latest
+    # build: .
+    container_name: continente-siga-mcp
+    restart: unless-stopped
+    ports:
+      # Bound to loopback by default — expose through a TLS reverse proxy (Caddy, Traefik, Nginx, Cloudflare Tunnel)
+      - "127.0.0.1:8080:8080"
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      # Auth mode: dual (OAuth 2.1 + optional MCP_API_KEY), oauth (OAuth 2.1 only), apikey, or none
+      MCP_AUTH_MODE: ${MCP_AUTH_MODE:-dual}
+      # Public HTTPS origin behind your reverse proxy/tunnel (required for OAuth 2.1 discovery)
+      MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-}
+      # Optional static API key (required to enable /login web page and /mcp API-key auth)
+      MCP_API_KEY: ${MCP_API_KEY:-}
+      # Keep false when sharing online so every user signs in with their own Cartão Continente account
+      MCP_OAUTH_ALLOW_SERVER_SESSION: ${MCP_OAUTH_ALLOW_SERVER_SESSION:-false}
+      SIGA_DATA_DIR: /app/data
+      SIGA_DEFAULT_STORE_ID: ${SIGA_DEFAULT_STORE_ID:-15}
+      SIGA_READ_ONLY: ${SIGA_READ_ONLY:-false}
+      SIGA_ACCESS_TOKEN: ${SIGA_ACCESS_TOKEN:-}
+      SIGA_INSTALLATION_ID: ${SIGA_INSTALLATION_ID:-}
+      SIGA_SAYT_API_KEY: ${SIGA_SAYT_API_KEY:-}
+    volumes:
+      - continente_siga_data:/app/data
+
+volumes:
+  continente_siga_data:

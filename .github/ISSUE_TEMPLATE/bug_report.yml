@@ -1,0 +1,34 @@
+name: Bug report
+description: Report a bug or upstream Continente Siga API change
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste tokens, `session.json`, `oauth-state.json`, passwords, or Cartão Continente numbers.**
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Transport & Client
+      options:
+        - npx (stdio) — Claude Code / Cursor / VS Code / Codex
+        - Claude Desktop (.mcpb)
+        - Docker / Streamable HTTP (OAuth 2.1)
+        - Docker / Streamable HTTP (MCP_API_KEY)
+        - .NET source / dnx
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Steps to reproduce, expected behavior, and redacted error output.
+    validations:
+      required: true
